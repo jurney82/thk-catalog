@@ -76,10 +76,10 @@
   function panel() {
     return `<div class="panel" id="bsx-p">
   <h2>호환 찾기 <span class="hint" style="font-weight:400">타사 볼나사 → THK · 축경·리드 기준</span></h2>
-  <div class="cguide"><div><span>이럴 때</span><p>고객이 HIWIN·PMI·NSK 볼나사의 THK 대체품을 물을 때, 또는 축경·리드·너트 치수만 알 때</p></div>
+  <div class="cguide"><div><span>이럴 때</span><p>고객이 HIWIN·PMI·NSK·구로다 볼나사의 THK 대체품을 물을 때, 또는 축경·리드·너트 치수만 알 때</p></div>
   <div><span>넣을 값</span><p>타사 형번을 넣거나, 아래 <b>치수로 찾기</b>에 축경·리드(필수)와 아는 너트 치수를 넣으세요.</p></div>
   <div><span>결과 보는 법</span><p><span class="xg a">장착 치수 동일</span> 너트 외경·PCD·볼트구멍이 같고 플랜지경 차이 1mm 이내. <span class="xg a" style="opacity:.8">볼트 위치 동일</span> 외경·PCD·볼트는 같고 플랜지경·전장이 다름. <span class="xg b">조건부</span> 외경·PCD·볼트 중 다른 것이 있음. 다른 칸은 노랗게 표시됩니다.</p></div></div>
-  <div class="fld wide"><label for="bsx-q">타사 형번</label><input id="bsx-q" value="${esc(st.q)}" placeholder="예: R25-5T4-FSI, 25-05B2-FSVW, SFT2505-5" autocomplete="off" spellcheck="false"></div>
+  <div class="fld wide"><label for="bsx-q">타사 형번</label><input id="bsx-q" value="${esc(st.q)}" placeholder="예: R25-5T4-FSI, 25-05B2-FSVW, SFT2505-5, GR2505DS" autocomplete="off" spellcheck="false"></div>
   <div id="bsx-qout" style="margin-top:8px">${qout()}</div>
   <h3 style="margin:16px 0 8px;font-size:14px">치수로 찾기</h3>
   <div class="form">
@@ -91,7 +91,7 @@
   <ul class="xnote">
     <li>볼나사는 <b>축과 너트를 세트로</b> 교체하는 기준입니다. 타사 축에 THK 너트(또는 반대)는 볼·홈 형상이 달라 섞어 쓸 수 없습니다.</li>
     <li>정밀도 등급(C3·C5·C7), 예압, 축 끝 가공, 씰·윤활은 별도로 확인하세요. 너트 전장이 달라지면 스트로크·간섭을 확인하세요.</li>
-    <li>숫자는 THK·HIWIN·PMI·NSK 카탈로그에서 자동으로 뽑은 값입니다(하중은 kN으로 환산). 고객 회신 전 <b>원본 카탈로그</b>로 확인하세요.</li>
+    <li>숫자는 THK·HIWIN·PMI·NSK·구로다 카탈로그에서 자동으로 뽑은 값입니다(하중은 kN으로 환산). 고객 회신 전 <b>원본 카탈로그</b>로 확인하세요.</li>
   </ul></div>`;
   }
   function phOpts() {
@@ -102,9 +102,9 @@
   }
   function parseQ(q) {
     let up = String(q || '').toUpperCase().replace(/\s+/g, ' ').trim();
-    const br = (/\b(HIWIN|PMI|NSK)\b/.exec(up) || [])[1];
-    up = up.replace(/\b(HIWIN|PMI|NSK)\b/, ' ').replace(/(^|[^A-Z0-9])1?R(?=\d)/, '$1');
-    const ty = (up.match(/[A-Z]{3,5}/g) || [])[0] || '';
+    const br = (/\b(HIWIN|PMI|NSK|KURODA|구로다)\b/.exec(up) || [])[1];
+    up = up.replace(/\b(HIWIN|PMI|NSK|KURODA)\b|구로다/, ' ').replace(/(^|[^A-Z0-9])1?R(?=\d)/, '$1');
+    const ty = ((/([A-Z]{2,6}) ?\d{3,5}/.exec(up) || [])[1]) || (up.match(/[A-Z]{3,5}/g) || [])[0] || '';
     let d = null, l = null, cc = '';
     let m = /[A-Z]{2,6} ?(\d{4,5})(?:-|$|\s)/.exec(up);           // NSK: SFT2505-5, DFFT2004-5
     if (m) { d = +m[1].slice(0, -2); l = +m[1].slice(-2); }
@@ -116,15 +116,16 @@
     if (!nk(st.q)) return '';
     const comp = DATA.comp || [];
     const q = parseQ(st.q);
-    if (q.d == null) return `<div class="note">축경과 리드가 들어간 형번을 넣어 주세요. 예: R25-5T4-FSI(HIWIN), 25-05B2-FSVW(PMI), SFT2505-5(NSK)</div>`;
+    if (q.d == null) return `<div class="note">축경과 리드가 들어간 형번을 넣어 주세요. 예: R25-5T4-FSI(HIWIN), 25-05B2-FSVW(PMI), SFT2505-5(NSK), GR2505DS(구로다)</div>`;
     let hits = comp.filter(r => r.d === q.d && r.Ph === q.l && (!q.br || r.br === q.br) &&
       (!q.ty || r.ty.startsWith(q.ty) || q.ty.startsWith(r.ty)));
     if (q.ty && hits.some(r => r.ty === q.ty)) hits = hits.filter(r => r.ty === q.ty);
     if (q.cc && hits.some(r => r.cc === q.cc)) hits = hits.filter(r => r.cc === q.cc);
-    const nq = nk(st.q).replace(/^(HIWIN|PMI|NSK)/, '').replace(/^1?R(?=\d)/, '');
+    const nq = nk(st.q).replace(/^(HIWIN|PMI|NSK|KURODA)/, '').replace(/^1?R(?=\d)/, '');
+    if (nq.length >= 6 && hits.some(r => r.k.startsWith(nq) || nq.startsWith(r.k))) hits = hits.filter(r => r.k.startsWith(nq) || nq.startsWith(r.k));
     const single = r => (/^(F|O|S)S|^SF|^PF/.test(r.ty) ? 0 : 1);
     hits.sort((a, b) => (b.k === nq) - (a.k === nq) || (a.rolled || 0) - (b.rolled || 0) || single(a) - single(b) || a.br.localeCompare(b.br) || a.ty.localeCompare(b.ty));
-    if (!hits.length) return `<div class="note">「${esc(st.q)}」에 맞는 타사 형번이 없습니다. HIWIN · PMI · NSK 볼나사를 다룹니다. 형식 기호 없이 축경·리드만 넣어 보거나, 아래 <b>치수로 찾기</b>를 쓰세요.</div>`;
+    if (!hits.length) return `<div class="note">「${esc(st.q)}」에 맞는 타사 형번이 없습니다. HIWIN · PMI · NSK · 구로다 볼나사를 다룹니다. 형식 기호 없이 축경·리드만 넣어 보거나, 아래 <b>치수로 찾기</b>를 쓰세요.</div>`;
     const more = hits.length > 6 ? `<div class="hint" style="margin:6px 0 10px">맞는 타사 형번 ${hits.length}개 중 6개만 보여 줍니다. 형식 기호(FSI·FSV·DFFT 등)까지 넣으면 좁혀집니다.</div>` : '';
     return more + hits.slice(0, 6).map(c => {
       const t = { d: c.d, Ph: c.Ph, D: c.D, D1: c.D1, PCD: c.PCD, L1: c.L1, X: c.X };
