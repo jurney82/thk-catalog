@@ -14,7 +14,7 @@
   const SER = {
     SBN: '고속형', SBK: '고속형', BIF: '예압형 너트', DIK: '예압형 너트', DK: '정밀 볼나사',
     BNFN: '더블 너트', BNF: '싱글 너트', BNT: '각형 너트', BLK: '대리드', WHF: '대리드', WGF: '대리드',
-    MDK: '미니어처', MBF: '미니어처', DIR: '회전 너트', BLR: '회전 너트'
+    MDK: '미니어처', MBF: '미니어처', DIR: '회전 너트', BLR: '회전 너트', BNKI: '수입 BNK · 축단 완성품'
   };
 
   function load() {
@@ -31,6 +31,7 @@
   }
   const nk = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function prep() {
+    (DATA.bnki || []).forEach(r => { if (r.D && !DATA.thk.some(x => nk(x.m) === nk(r.m))) DATA.thk.push({ ...r, s: 'BNKI', pdf: r.src }); });
     DATA.thk.forEach(r => { r.br = 'THK'; r.k = nk(r.m); });
     (DATA.comp || []).forEach(r => {
       r.k = nk(r.m); r.k2 = nk(r.br + r.m);
@@ -166,19 +167,23 @@
 
   /* ── 삼익THK 국산 BNK-K 재고품 ── */
   function bnkBox(t) {
-    const L = (DATA.bnk || []).filter(r => r.d === +t.d && r.Ph === +t.Ph);
-    if (!L.length) return '';
+    const pick = arr => (arr || []).filter(r => r.d === +t.d && r.Ph === +t.Ph);
+    const K = pick(DATA.bnk), I = pick(DATA.bnki);
+    if (!K.length && !I.length) return '';
     const dim = (r, k) => {
       const bad = t[k] != null && t[k] !== '' && r[k] != null && !same(k, r[k], +t[k]);
       return `<b class="${bad ? 'bsx-bad' : ''}">${fmt(r[k])}</b>`;
     };
-    return `<div class="bsx-bnk"><div class="bsx-bnk-h">국산 재고품 먼저 · 삼익THK BNK-K형 <span class="hint">축 끝 가공까지 된 표준품이라 납기가 빠릅니다</span></div>` +
-      L.map(r => {
-        const kinds = Object.entries(r.stk || {}).map(([k, arr]) =>
-          `<div class="bsx-stk"><span class="bsx-k">${esc(k)} <span class="hint">스트로크(축 길이)</span></span>${arr.map(([len, st2, code]) =>
-            `<button type="button" class="chip mono bsx-code" data-bsx-copy="${esc(code)}" title="${esc(code)} — 누르면 형번 복사">${st2}<span class="hint">(${len})</span></button>`).join('')}</div>`).join('');
-        return `<div class="bsx-bnk-r"><div><b class="mono">${esc(r.m)}</b> <span class="hint">너트 외경 ${dim(r, 'D')} · 플랜지 ${dim(r, 'D1')} · PCD ${dim(r, 'PCD')} · 볼트 Ø${fmt(r.X)} · Ca ${fmt(r.Ca)} kN · <a href="원본쪽/${encodeURIComponent(r.src)}" target="_blank" rel="noopener">PDF</a></span></div>${kinds}</div>`;
-      }).join('') + `<div class="hint" style="margin-top:4px">스트로크를 누르면 주문용 정확한 형번이 복사됩니다(가공·미가공품은 GT, 완성품은 G0 클리어런스 기준). 굵은 빨간 숫자는 넣은 값과 다른 치수입니다.</div></div>`;
+    const one = r => {
+      const kinds = Object.entries(r.stk || {}).map(([k, arr]) =>
+        `<div class="bsx-stk"><span class="bsx-k">${esc(k)} <span class="hint">스트로크(축 길이)</span></span>${arr.map(([len, st2, code]) =>
+          `<button type="button" class="chip mono bsx-code" data-bsx-copy="${esc(code)}" title="${esc(code)} — 누르면 형번 복사">${st2}<span class="hint">(${len})</span></button>`).join('')}</div>`).join('');
+      return `<div class="bsx-bnk-r"><div><b class="mono">${esc(r.m)}</b> <span class="hint">너트 외경 ${dim(r, 'D')} · 플랜지 ${dim(r, 'D1')} · PCD ${dim(r, 'PCD')}${r.X != null ? ' · 볼트 Ø' + fmt(r.X) : ''} · Ca ${fmt(r.Ca)} kN · <a href="원본쪽/${encodeURIComponent(r.src)}" target="_blank" rel="noopener">PDF</a></span></div>${kinds || '<div class="hint">재고 길이 정보 없음 — 원본 PDF 확인</div>'}</div>`;
+    };
+    let h = '<div class="bsx-bnk">';
+    if (K.length) h += `<div class="bsx-bnk-h"><span class="bsx-rec">재고 추천</span> 국산 · 삼익THK BNK-K형 <span class="hint">축 끝 가공까지 된 표준품 · 납기 빠름</span></div>` + K.map(one).join('');
+    if (I.length) h += `<div class="bsx-bnk-h" style="margin-top:${K.length ? 10 : 0}px">수입 · THK BNK 축단 완성품 <span class="hint">일본산 표준품</span></div>` + I.map(one).join('');
+    return h + `<div class="hint" style="margin-top:4px">스트로크를 누르면 주문용 형번이 복사됩니다 (기본: G2 클리어런스 · Ct7 / C7급). C5·C3급이 필요하면 원본 PDF의 G0·GT 형번을 쓰세요. 빨간 숫자는 넣은 값과 다른 치수입니다.</div></div>`;
   }
 
   /* ── 비교표 내보내기: 이미지 · PDF(인쇄) · 공유 ── */
@@ -284,7 +289,7 @@
     <li>출처: THK 볼나사 카탈로그(표10 축방향 클리어런스), NSK·구로다·HIWIN·PMI 각 사 카탈로그 정밀도·클리어런스 표.</li></ul></details>`;
   }
   const CSS = `.bsx-bnk{margin:10px 12px;padding:10px 12px;border:1px solid #9cc8ef;border-radius:10px;background:#f2f8fe}
-.bsx-bnk-h{font-weight:700;color:#1b4f80;margin-bottom:6px}.bsx-bnk-r{padding:6px 0;border-top:1px dashed #c8dcef}.bsx-bnk-r:first-of-type{border-top:0}
+.bsx-bnk-h{font-weight:700;color:#1b4f80;margin-bottom:6px}.bsx-rec{display:inline-block;background:#1d7a3a;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px;margin-right:4px}.bsx-bnk-r{padding:6px 0;border-top:1px dashed #c8dcef}.bsx-bnk-r:first-of-type{border-top:0}
 .bsx-stk{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}.bsx-k{font-size:12px;color:#456;margin-right:4px;min-width:150px}@media (max-width:600px){.bsx-k{width:100%}}
 .bsx-code{font-size:12px;padding:2px 7px}.bsx-bad{color:#b3261e}.bsx-mini{margin-top:4px;font-size:11px;padding:2px 8px;border:1px solid #c9d6e3;border-radius:999px;background:#fff;color:#1b4f80;cursor:pointer}
 .bsx-exp{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 12px}.bsx-exp button{font-size:12px;padding:6px 10px;border:1px solid #9cc8ef;border-radius:8px;background:#fff;color:#1b4f80;cursor:pointer}
