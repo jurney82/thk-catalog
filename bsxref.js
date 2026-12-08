@@ -8,6 +8,7 @@
   let mode = 'lm';
   try { mode = localStorage.getItem(KEY) || 'lm'; } catch (e) {}
   let DATA = null, loading = null;
+  const CARDS = [];   // 내보내기용: 화면에 그린 비교 카드 {title, t, c, ms}
   const st = { q: '', d: '', ph: '', D: '', D1: '', PCD: '', L1: '', comp: null };
 
   const SER = {
@@ -92,7 +93,7 @@
     <li>볼나사는 <b>축과 너트를 세트로</b> 교체하는 기준입니다. 타사 축에 THK 너트(또는 반대)는 볼·홈 형상이 달라 섞어 쓸 수 없습니다.</li>
     <li>정밀도 등급(C3·C5·C7), 예압, 축 끝 가공, 씰·윤활은 별도로 확인하세요. 너트 전장이 달라지면 스트로크·간섭을 확인하세요.</li>
     <li>숫자는 THK·HIWIN·PMI·NSK·구로다 카탈로그에서 자동으로 뽑은 값입니다(하중은 kN으로 환산). 고객 회신 전 <b>원본 카탈로그</b>로 확인하세요.</li>
-  </ul></div>`;
+  </ul>${symTable()}</div>`;
   }
   function phOpts() {
     if (!st.d) return '<option value="">축경 먼저</option>';
@@ -113,6 +114,7 @@
     return { br, ty, d, l, cc };
   }
   function qout() {
+    CARDS.length = 0;
     if (!nk(st.q)) return '';
     const comp = DATA.comp || [];
     const q = parseQ(st.q);
@@ -130,7 +132,9 @@
     return more + hits.slice(0, 6).map(c => {
       const t = { d: c.d, Ph: c.Ph, D: c.D, D1: c.D1, PCD: c.PCD, L1: c.L1, X: c.X };
       const info = [c.circ ? '권수 ' + c.circ : '', c.rolled ? '전조' : '', '카탈로그 ' + c.pg + '쪽'].filter(Boolean).join(' · ');
-      return `<div class="ans" style="margin-bottom:10px"><div class="ans-h"><strong>${esc(c.br)} ${esc(c.m)}</strong><span>축경 ${fmt(c.d)} · 리드 ${fmt(c.Ph)} · ${esc(info)}</span></div>${table(match(t, 6), t, c)}</div>`;
+      const ms = match(t, 6);
+      const id = CARDS.push({ title: `${c.br} ${c.m} → THK`, t, c, ms }) - 1;
+      return `<div class="ans" style="margin-bottom:10px"><div class="ans-h"><strong>${esc(c.br)} ${esc(c.m)}</strong><span>축경 ${fmt(c.d)} · 리드 ${fmt(c.Ph)} · ${esc(info)}</span></div>${bnkBox(t)}${table(ms, t, c)}${expBar(id)}</div>`;
     }).join('');
   }
   function out() {
@@ -138,7 +142,8 @@
     const t = { d: st.d, Ph: st.ph, D: st.D, D1: st.D1, PCD: st.PCD, L1: st.L1 };
     const ms = match(t, 20);
     if (!ms.length) return '<div class="note">이 축경·리드 조합의 THK 너트가 데이터에 없습니다.</div>';
-    return `<div class="ans"><div class="ans-h"><strong>THK 후보 ${ms.length}개</strong><span>축경 ${st.d} · 리드 ${st.ph}</span></div>${table(ms, t, null)}</div>`;
+    const id = CARDS.push({ title: `축경 ${st.d} · 리드 ${st.ph} THK 후보`, t, c: null, ms: ms.slice(0, 6) }) - 1;
+    return `<div class="ans"><div class="ans-h"><strong>THK 후보 ${ms.length}개</strong><span>축경 ${st.d} · 리드 ${st.ph}</span></div>${bnkBox(t)}${table(ms, t, null)}${expBar(id)}</div>`;
   }
   function table(ms, t, c) {
     if (!ms.length) return '<div class="note" style="margin:10px">축경·리드가 같은 THK 너트가 없습니다.</div>';
@@ -151,13 +156,145 @@
     const cr = c ? `<tr class="hd"><td class="tx">${esc(c.br)} ${esc(c.m)}</td><td class="tx">기준</td><td>${fmt(c.D)}</td><td>${fmt(c.D1)}</td><td>${fmt(c.PCD)}</td><td>${fmt(c.L1)}</td><td>${fmt(c.H)}</td><td class="tx">${c.X != null ? 'Ø' + fmt(c.X) : '—'}</td><td>${fmt(c.Ca)}</td><td>${fmt(c.C0a)}</td><td></td></tr>` : '';
     const rows = ms.map(m => {
       const r = m.r, p = c ? pct(r.Ca, c.Ca) : null;
-      return `<tr><td class="tx"><button type="button" class="chip mono" data-bsx-open="${esc(r.m)}" title="검색에서 열기">${esc(r.m)}</button><div class="hint">${esc(SER[r.s] || r.s)}${r.circ ? ' · ' + esc(r.circ) : ''}</div></td>
+      return `<tr><td class="tx"><button type="button" class="chip mono" data-bsx-open="${esc(r.m)}" title="검색에서 열기">${esc(r.m)}</button><div class="hint">${esc(SER[r.s] || r.s)}${r.circ ? ' · ' + esc(r.circ) : ''}</div><button type="button" class="bsx-mini" data-bsx-calc="${esc(r.m)}" title="이 형번으로 볼나사 정격수명 계산기 열기">수명 계산 →</button></td>
       <td class="tx">${grade(m, t) || '—'}</td>${cell(r, 'D')}${cell(r, 'D1')}${cell(r, 'PCD')}${cell(r, 'L1')}<td>${fmt(r.H)}</td><td class="tx ${t.X != null && t.X !== '' && r.X != null && !same('X', r.X, +t.X) ? 'xd' : ''}">${esc(r.bolt || '—')}</td>
       <td>${fmt(r.Ca)}${p != null && Math.abs(p) >= 10 ? ` <span class="xpct">${p > 0 ? '+' : ''}${p}%</span>` : ''}</td><td>${fmt(r.C0a)}</td>
       <td class="tx">${r.pdf ? `<a href="원본쪽/${encodeURIComponent(r.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</td></tr>`;
     }).join('');
     return `<div class="tw"><table class="st xt"><thead>${head}</thead><tbody>${cr}${rows}</tbody></table></div>`;
   }
+
+  /* ── 삼익THK 국산 BNK-K 재고품 ── */
+  function bnkBox(t) {
+    const L = (DATA.bnk || []).filter(r => r.d === +t.d && r.Ph === +t.Ph);
+    if (!L.length) return '';
+    const dim = (r, k) => {
+      const bad = t[k] != null && t[k] !== '' && r[k] != null && !same(k, r[k], +t[k]);
+      return `<b class="${bad ? 'bsx-bad' : ''}">${fmt(r[k])}</b>`;
+    };
+    return `<div class="bsx-bnk"><div class="bsx-bnk-h">국산 재고품 먼저 · 삼익THK BNK-K형 <span class="hint">축 끝 가공까지 된 표준품이라 납기가 빠릅니다</span></div>` +
+      L.map(r => {
+        const kinds = Object.entries(r.stk || {}).map(([k, arr]) =>
+          `<div class="bsx-stk"><span class="bsx-k">${esc(k)} <span class="hint">스트로크(축 길이)</span></span>${arr.map(([len, st2, code]) =>
+            `<button type="button" class="chip mono bsx-code" data-bsx-copy="${esc(code)}" title="${esc(code)} — 누르면 형번 복사">${st2}<span class="hint">(${len})</span></button>`).join('')}</div>`).join('');
+        return `<div class="bsx-bnk-r"><div><b class="mono">${esc(r.m)}</b> <span class="hint">너트 외경 ${dim(r, 'D')} · 플랜지 ${dim(r, 'D1')} · PCD ${dim(r, 'PCD')} · 볼트 Ø${fmt(r.X)} · Ca ${fmt(r.Ca)} kN · <a href="원본쪽/${encodeURIComponent(r.src)}" target="_blank" rel="noopener">PDF</a></span></div>${kinds}</div>`;
+      }).join('') + `<div class="hint" style="margin-top:4px">스트로크를 누르면 주문용 정확한 형번이 복사됩니다(가공·미가공품은 GT, 완성품은 G0 클리어런스 기준). 굵은 빨간 숫자는 넣은 값과 다른 치수입니다.</div></div>`;
+  }
+
+  /* ── 비교표 내보내기: 이미지 · PDF(인쇄) · 공유 ── */
+  function expBar(id) {
+    return `<div class="bsx-exp"><button type="button" data-bsx-exp="img" data-id="${id}">비교표 이미지 저장</button><button type="button" data-bsx-exp="share" data-id="${id}">카톡·메일로 공유</button><button type="button" data-bsx-exp="pdf" data-id="${id}">PDF·인쇄</button></div>`;
+  }
+  const COLS = [['형번', r => r.m], ['판정', r => r._g || ''], ['너트 외경', r => fmt(r.D)], ['플랜지경', r => fmt(r.D1)], ['PCD', r => fmt(r.PCD)], ['전장', r => fmt(r.L1)], ['볼트구멍', r => r.X != null ? 'Ø' + fmt(r.X) : '—'], ['Ca kN', r => fmt(r.Ca)], ['C0a kN', r => fmt(r.C0a)]];
+  function cardRows(cd) {
+    const rows = [];
+    if (cd.c) rows.push({ ...cd.c, m: `${cd.c.br} ${cd.c.m}`, _g: '기준(타사)', _ref: 1 });
+    cd.ms.forEach(m => rows.push({ ...m.r, m: 'THK ' + m.r.m, _g: (grade(m, cd.t) || '').replace(/<[^>]+>/g, '') || '—', _diff: m.diff }));
+    return rows;
+  }
+  function drawCard(cd) {
+    const rows = cardRows(cd), sc = 2, pad = 24, rh = 34, top = 92;
+    const widths = [230, 110, 80, 80, 70, 70, 80, 70, 70];
+    const W = widths.reduce((a, b) => a + b, 0) + pad * 2, H = top + rh * (rows.length + 1) + 70;
+    const cv = document.createElement('canvas'); cv.width = W * sc; cv.height = H * sc;
+    const g = cv.getContext('2d'); g.scale(sc, sc);
+    const F = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#5BA4E6'; g.fillRect(0, 0, W, 6);
+    g.fillStyle = '#16324f'; g.font = `700 20px ${F}`; g.fillText('볼나사 호환 비교표', pad, 40);
+    g.fillStyle = '#334'; g.font = `500 14px ${F}`; g.fillText(cd.title, pad, 66);
+    g.textAlign = 'right'; g.fillStyle = '#667'; g.font = `400 12px ${F}`; g.fillText('태광베어링 · ' + new Date().toLocaleDateString('ko-KR'), W - pad, 40); g.textAlign = 'left';
+    let y = top, x;
+    g.fillStyle = '#EAF3FC'; g.fillRect(pad, y, W - pad * 2, rh);
+    g.fillStyle = '#16324f'; g.font = `700 13px ${F}`; x = pad;
+    COLS.forEach(([h], i) => { g.fillText(h, x + 8, y + 22); x += widths[i]; });
+    rows.forEach((r, ri) => {
+      y += rh;
+      if (r._ref) { g.fillStyle = '#F4F6F8'; g.fillRect(pad, y, W - pad * 2, rh); }
+      x = pad;
+      COLS.forEach(([h, f], i) => {
+        const key = ['', '', 'D', 'D1', 'PCD', 'L1', 'X'][i];
+        if (key && r._diff && r._diff.includes(key)) { g.fillStyle = '#FFF1B8'; g.fillRect(x, y, widths[i], rh); }
+        g.fillStyle = i === 1 && /동일/.test(r._g) ? '#1d7a3a' : i === 1 && /조건부|확인/.test(r._g) ? '#a15c00' : '#222';
+        g.font = `${i === 0 || r._ref ? 700 : 400} 13px ${F}`;
+        g.fillText(String(f(r)), x + 8, y + 22); x += widths[i];
+      });
+      g.strokeStyle = '#dde3ea'; g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke();
+    });
+    g.fillStyle = '#667'; g.font = `400 11px ${F}`;
+    g.fillText('노란 칸: 기준과 다른 장착 치수 · 판정 기준: 너트 외경·PCD·볼트구멍 · 각 사 카탈로그 기준 참고 자료입니다. 최종 선정 전 태광베어링에 확인해 주세요.', pad, H - 30);
+    return cv;
+  }
+  function fname(cd) { return ('볼나사비교_' + cd.title.replace(/[^\w가-힣.-]+/g, '_')).slice(0, 60) + '.png'; }
+  async function doExport(kind, id) {
+    const cd = CARDS[id]; if (!cd) return;
+    if (kind === 'pdf') return printCard(cd);
+    const cv = drawCard(cd);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], fname(cd), { type: 'image/png' });
+    if (kind === 'share' && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: '볼나사 호환 비교표', text: cd.title }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if (kind === 'share') toast('이 기기에서는 바로 공유가 안 돼서 이미지로 저장했습니다. 카톡에서 사진으로 보내 주세요.');
+  }
+  function printCard(cd) {
+    const rows = cardRows(cd);
+    const html = `<div class="bsx-pr"><h1>볼나사 호환 비교표</h1><p>${esc(cd.title)} · 태광베어링 · ${new Date().toLocaleDateString('ko-KR')}</p>
+      <table><thead><tr>${COLS.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r._ref ? 'ref' : ''}">${COLS.map(([h, f], i) => {
+        const key = ['', '', 'D', 'D1', 'PCD', 'L1', 'X'][i];
+        return `<td class="${key && r._diff && r._diff.includes(key) ? 'df' : ''}">${esc(f(r))}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+      <p class="ft">노란 칸: 기준과 다른 장착 치수 · 판정 기준: 너트 외경·PCD·볼트구멍 · 각 사 카탈로그 기준 참고 자료입니다. 최종 선정 전 태광베어링에 확인해 주세요.</p></div>`;
+    let box = $('#bsx-print'); if (!box) { box = document.createElement('div'); box.id = 'bsx-print'; document.body.appendChild(box); }
+    box.innerHTML = html; document.body.classList.add('bsx-printing');
+    const done = () => { document.body.classList.remove('bsx-printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done); setTimeout(() => window.print(), 50);
+  }
+  function toast(msg) {
+    const d = document.createElement('div'); d.className = 'bsx-toast'; d.textContent = msg; document.body.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  }
+
+  /* ── 정밀도·클리어런스 기호 번역표 ── */
+  function symTable() {
+    return `<details class="bsx-sym"><summary>정밀도·축방향 클리어런스(예압) 기호 번역표 — 타사 기호를 THK 기호로</summary>
+    <div class="tw"><table class="st"><thead><tr><th>축방향 클리어런스</th><th>THK</th><th>NSK</th><th>구로다</th><th>HIWIN</th><th>PMI</th></tr></thead><tbody>
+      <tr><td class="tx">0 (예압품)</td><td><b>G0</b></td><td>Z</td><td>S</td><td>예압 지정 (Zero play)</td><td>예압 지정</td></tr>
+      <tr><td class="tx">0.005 이하</td><td><b>GT</b></td><td>T</td><td>F</td><td>C0·C1·C2급 표준 (5μm)</td><td>사양으로 지정</td></tr>
+      <tr><td class="tx">0.01 이하</td><td><b>G1</b></td><td>—</td><td>H</td><td>C3급 표준 (10μm)</td><td>사양으로 지정</td></tr>
+      <tr><td class="tx">0.02 이하</td><td><b>G2</b></td><td>S</td><td>—</td><td>C4급 15μm · C5급 20μm</td><td>사양으로 지정</td></tr>
+      <tr><td class="tx">0.05 이하</td><td><b>G3</b></td><td>N</td><td>M (0.03 이하)</td><td>C6급 표준 (25μm)</td><td>사양으로 지정</td></tr>
+    </tbody></table></div>
+    <div class="tw" style="margin-top:8px"><table class="st"><thead><tr><th>정밀도 (e300 μm)</th><th>THK</th><th>NSK·구로다</th><th>HIWIN</th><th>PMI</th></tr></thead><tbody>
+      <tr><td class="tx">3.5</td><td><b>C0</b></td><td>C0</td><td>C0</td><td>C0</td></tr>
+      <tr><td class="tx">5</td><td><b>C1</b></td><td>C1</td><td>C1</td><td>C1</td></tr>
+      <tr><td class="tx">6~7</td><td><b>C2</b></td><td>—</td><td>C2 (6)</td><td>C2 (7)</td></tr>
+      <tr><td class="tx">8</td><td><b>C3</b></td><td>C3</td><td>C3</td><td>C3</td></tr>
+      <tr><td class="tx">12</td><td><b>C3</b> 로 맞춤</td><td>—</td><td>C4</td><td>C4</td></tr>
+      <tr><td class="tx">18</td><td><b>C5</b></td><td>C5</td><td>C5</td><td>C5</td></tr>
+      <tr><td class="tx">23~25</td><td><b>C5</b> 로 맞춤</td><td>—</td><td>C6 (23)</td><td>C6 (25)</td></tr>
+      <tr><td class="tx">50</td><td><b>C7</b></td><td>C7</td><td>C7</td><td>C7</td></tr>
+      <tr><td class="tx">210</td><td><b>C10</b></td><td>C10</td><td>C10</td><td>C10</td></tr>
+    </tbody></table></div>
+    <ul class="xnote"><li>THK에 같은 등급이 없는 HIWIN·PMI의 C4·C6은 한 단계 <b>더 정밀한</b> THK 등급으로 맞춥니다.</li>
+    <li>구로다 M(0.03 이하)은 THK G3(0.05 이하)보다 좁습니다. 틈새를 그대로 지켜야 하면 G2로 맞추세요.</li>
+    <li>HIWIN은 별도 기호 없이 정밀도 등급별 표준 틈새를 쓰고, 0이 필요하면 예압을 지정합니다. PMI는 형번에 기호가 없어 사양서로 확인합니다.</li>
+    <li>삼익THK 형번의 Cp5·Ct7은 각각 위치결정용 C5·이송용 C7 등급입니다.</li>
+    <li>출처: THK 볼나사 카탈로그(표10 축방향 클리어런스), NSK·구로다·HIWIN·PMI 각 사 카탈로그 정밀도·클리어런스 표.</li></ul></details>`;
+  }
+  const CSS = `.bsx-bnk{margin:10px 12px;padding:10px 12px;border:1px solid #9cc8ef;border-radius:10px;background:#f2f8fe}
+.bsx-bnk-h{font-weight:700;color:#1b4f80;margin-bottom:6px}.bsx-bnk-r{padding:6px 0;border-top:1px dashed #c8dcef}.bsx-bnk-r:first-of-type{border-top:0}
+.bsx-stk{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}.bsx-k{font-size:12px;color:#456;margin-right:4px;min-width:150px}@media (max-width:600px){.bsx-k{width:100%}}
+.bsx-code{font-size:12px;padding:2px 7px}.bsx-bad{color:#b3261e}.bsx-mini{margin-top:4px;font-size:11px;padding:2px 8px;border:1px solid #c9d6e3;border-radius:999px;background:#fff;color:#1b4f80;cursor:pointer}
+.bsx-exp{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 12px}.bsx-exp button{font-size:12px;padding:6px 10px;border:1px solid #9cc8ef;border-radius:8px;background:#fff;color:#1b4f80;cursor:pointer}
+.bsx-sym{margin-top:14px}.bsx-sym summary{cursor:pointer;font-weight:600;color:#1b4f80}
+.bsx-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16324f;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;z-index:9999;max-width:90vw}
+#bsx-print{display:none}
+@media print{body.bsx-printing>*:not(#bsx-print){display:none!important}body.bsx-printing #bsx-print{display:block!important}
+.bsx-pr{font-family:"Malgun Gothic",sans-serif;padding:10mm}.bsx-pr h1{font-size:18px;margin:0 0 4px}.bsx-pr p{font-size:12px;color:#444}
+.bsx-pr table{border-collapse:collapse;width:100%;font-size:11px}.bsx-pr th,.bsx-pr td{border:1px solid #bbb;padding:4px 6px;text-align:left}
+.bsx-pr th{background:#EAF3FC}.bsx-pr tr.ref td{background:#f4f6f8;font-weight:700}.bsx-pr td.df{background:#FFF1B8}.bsx-pr .ft{font-size:10px;margin-top:8px}}`;
 
   /* ── 탭 안에 'LM가이드 | 볼나사' 전환 넣기 ── */
   function sw() {
@@ -195,6 +332,21 @@
   document.addEventListener('click', e => {
     const m = e.target.closest('[data-bsx-mode]');
     if (m) { mode = m.dataset.bsxMode; try { localStorage.setItem(KEY, mode); } catch (_) {} apply(); return; }
+    const cp = e.target.closest('[data-bsx-copy]');
+    if (cp) { const v = cp.dataset.bsxCopy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast(v + ' 복사됨'), () => toast(v)); return; }
+    const ex = e.target.closest('[data-bsx-exp]');
+    if (ex) { doExport(ex.dataset.bsxExp, +ex.dataset.id); return; }
+    const ca = e.target.closest('[data-bsx-calc]');
+    if (ca) {
+      const z = ca.dataset.bsxCalc.replace(/\s/g, '').toUpperCase();
+      const S = window.THK_SPECS || [];
+      let si = S.findIndex(x => (x.z || x.m.replace(/\s/g, '').toUpperCase()) === z);
+      if (si < 0) { const tc = $('#t-calc'); if (tc) tc.click(); toast('계산기에 형번을 직접 넣어 주세요: ' + ca.dataset.bsxCalc); return; }
+      const b = document.createElement('button'); b.type = 'button'; b.hidden = true;
+      b.dataset.calc = 'bs_life'; b.dataset.si = si;
+      document.body.appendChild(b); b.click(); b.remove(); window.scrollTo({ top: 0 });
+      return;
+    }
     const o = e.target.closest('[data-bsx-open]');
     if (o) {
       const q = $('#q'), ts = $('#t-search');
@@ -213,6 +365,7 @@
   });
 
   const start = () => {
+    if (!document.getElementById('bsx-css')) { const st2 = document.createElement('style'); st2.id = 'bsx-css'; st2.textContent = CSS; document.head.appendChild(st2); }
     const x = $('#xref');
     if (!x) return;
     new MutationObserver(() => { if (!busy) apply(); }).observe(x, { childList: true });
