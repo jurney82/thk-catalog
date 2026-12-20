@@ -138,17 +138,23 @@ def cmd_add(a):
     subprocess.run(["pdftoppm", "-r", "110", "-jpeg", "-jpegopt", "quality=88", out_pdf, os.path.join(tmp, "p")], check=True)
     imgs = sorted(glob.glob(os.path.join(tmp, "p-*.jpg")), key=lambda f: int(re.search(r"-(\d+)\.jpg$", f).group(1)))
     # 글자 (없으면 OCR)
-    texts, ocr_flags = [], []
-    for k in range(1, n + 1):
+    def one(k):
         t = subprocess.run(["pdftotext", "-f", str(k), "-l", str(k), "-layout", out_pdf, "-"], capture_output=True, text=True).stdout
         need = a.ocr == "yes" or (a.ocr == "auto" and len(re.sub(r"\s", "", t)) < 80)
         if need:
             png = os.path.join(tmp, f"o{k}")
-            subprocess.run(["pdftoppm", "-r", "300", "-gray", "-png", "-f", str(k), "-l", str(k), "-singlefile", out_pdf, png], check=True)
+            subprocess.run(["pdftoppm", "-r", "250", "-gray", "-png", "-f", str(k), "-l", str(k), "-singlefile", out_pdf, png], check=True)
             subprocess.run(["tesseract", png + ".png", png, "-l", "eng+kor", "--psm", "4"], capture_output=True)
             t = open(png + ".txt", encoding="utf-8", errors="ignore").read() if os.path.exists(png + ".txt") else ""
-        texts.append(_clean(t))
-        ocr_flags.append(need)
+            for x in (png + ".png", png + ".txt"):
+                if os.path.exists(x):
+                    os.remove(x)
+        return _clean(t), need
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max(1, os.cpu_count() or 2)) as ex:
+        res = list(ex.map(one, range(1, n + 1)))
+    texts = [r[0] for r in res]
+    ocr_flags = [r[1] for r in res]
     # 기존 묶음 (교체/덧붙이기)
     pack = _load_pack(a.key)
     old_sprites = set()
