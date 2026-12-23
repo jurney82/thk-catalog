@@ -6,6 +6,7 @@ window.DYN = (() => {
   const isLm = id => id === 'lm_life' || id === 'lm_static', isBs = id => id === 'bs_life' || id === 'bs_axial';
   const S2 = t => t.lmode == 2;
 
+  const OLD = '무게중심 위치로 블록별 계산', NEW = '무게중심·가감속까지 계산';
   function init(X, I, O, Z) {
     const lm = I.lm_ld1[0], bs = I.bs_life[0];
     Object.assign(I, { dy_h: [lm, 57, 'A1-57'], dy_v: [lm, 58, 'A1-58'], dy_m: [lm, 64, 'A1-64'], dy_b: [bs, 452, 'B15-46'], dy_bm: [bs, 455, 'B15-49'] });
@@ -21,13 +22,15 @@ window.DYN = (() => {
       { id: 'rl', label: '가공점 거리 (mm)', def: '', opt: true, show: S2 }];
     for (const id of ['lm_life', 'lm_static']) {
       const F = X[id].fields, k = F.findIndex(f => f.id === 'l3'); F.splice(k + 1, 0, ...lmF());
+      F.find(f => f.id === 'lmode').opts[2][0] = NEW; O[id + '.lmode'] = '가감속(최고 속도·가속 시간)을 넣으려면 「' + NEW + '」 선택';
+      for (const z in Z[id]) Z[id][z] = Z[id][z].split(OLD).join(NEW);
       F.find(f => f.id === 'rdir').show = S2;
       Object.assign(O, {
         [id + '.V']: '비우면 가감속 미포함', [id + '.ta']: '0 → 최고 속도까지 걸리는 시간', [id + '.td']: '비우면 가속 시간과 같게 계산',
         [id + '.hF']: '볼나사 중심에서 무게중심까지 / 수직축은 비우면 ℓ2, 벽면은 ℓ3로 계산', [id + '.yF']: '비우면 수평·수직축은 ℓ3로, 벽면은 0으로 계산',
         [id + '.Rkg']: '등속(가공) 구간 전체에 걸리는 것으로 계산', [id + '.rh']: '이동 방향: 구동축 기준 / 좌우 방향: 레일면 기준',
         [id + '.rl']: '이동 방향: 구동축에서 좌우 / 그 외: 테이블 중심에서 앞뒤' });
-      Z[id].inp += '. <b>왕복이 빠른 설비는 「무게중심 위치로 블록별 계산」에서 최고 속도·가감속 시간까지 넣으세요</b>';
+      Z[id].inp += '. <b>왕복이 빠른 설비는 「' + NEW + '」에서 최고 속도·가감속 시간까지 넣으세요</b>';
     }
     for (const id of ['bs_axial', 'bs_life']) {
       const F = X[id].fields, k = F.findIndex(f => f.id === 'Fakg'), one = t => t.fmode == 1;
@@ -159,7 +162,7 @@ window.DYN = (() => {
         if (ac.warn) o.ver += red(ac.warn);
         if (e._rm) o.ver += red('가공점 높이·거리 중 빈칸은 0으로 계산했습니다');
       }
-      if (!ac || !ac.useA) o.ver += red(`가감속 미포함 — ${less}. ` + (e._miss && e._miss.length ? `넣어야 할 값: ${e._miss.join(', ')}` : e.lmode == 2 ? '최고 속도·가속 시간·구동축 위치를 넣으면 반영됩니다' : '「무게중심 위치로 블록별 계산」을 고르고 최고 속도·가속 시간을 넣으면 반영됩니다'));
+      if (!ac || !ac.useA) o.ver += red(`가감속 미포함 — ${less}. ` + (e._miss && e._miss.length ? `넣어야 할 값: ${e._miss.join(', ')}` : e.lmode == 2 ? '최고 속도·가속 시간·구동축 위치를 넣으면 반영됩니다' : '「' + NEW + '」을 고르고 최고 속도·가속 시간을 넣으면 반영됩니다'));
     } else if (isBs(id)) {
       if (ac) {
         o.st.splice(0, 1, ...ac.steps); if (ac.warn) o.ver += red(ac.warn);
