@@ -7,9 +7,36 @@ window.DYN = (() => {
   const S2 = t => t.lmode == 2;
 
   const OLD = '무게중심 위치로 블록별 계산', NEW = '무게중심·가감속까지 계산';
+  // 형식별 방향 정격하중(표7, A1-60)·등가계수(표8, A1-62). L·T = 역레이디얼·횡방향 / 레이디얼 비, Y·YL = 레이디얼·역레이디얼 쪽 등가계수
+  function fac(model) {
+    const m = String(model || '').replace(/\s/g, '').toUpperCase(), k = (m.match(/^[A-Z]+/) || [''])[0], n = parseInt(m.slice(k.length)) || 0;
+    const F = (kind, L, T, L0, T0, Y, YL, sep, x) => ({ kind, dyn: { L, T }, sta: { L: L0, T: T0 }, X: 1, Y, YL, sep: !!sep, ...x });
+    const four = () => F('4방향 등하중 타입', 1, 1, 1, 1, 1, 1), rad = (L, T, L0, T0, YL) => F(`레이디얼 타입 (${k})`, L, T, L0, T0, 1, YL, true);
+    const mini = () => F(`${k} ${n} (기타 타입)`, 1, 1.19, 1, 1.19, .839, .839);
+    if (/^(HSR|SHS|SHW|SCR|EPF|CSR|MX|JR|HCR|HMG|SRG|SRN|SRW)$/.test(k)) return four();
+    if (k === 'SSR') return rad(.5, .53, .5, .43, 1.155);
+    if (k === 'SR') return n >= 85 ? rad(.78, .48, .71, .35, 2) : rad(.62, .56, .5, .43, 1.155);
+    if (k === 'NSR') return rad(.62, .56, .5, .43, 1.155);
+    if (k === 'SVR' || k === 'NR' && /X$/.test(m)) return rad(.64, .47, .64, .38, 1.678);
+    if (k === 'NR' && n >= 75) return rad(.78, .48, .71, .45, 2);
+    if (k === 'SVS' || k === 'NRS' && /X$/.test(m)) return F(`${k} (기타 타입)`, .84, .92, .84, .85, .935, 1.02);
+    if (k === 'NRS' && n >= 75) return four();
+    if (k === 'HRW') return n <= 14 ? rad(.78, .48, .71, .35, 2) : four();
+    if (k === 'SRS' || k === 'RSX') return [12, 15, 25].includes(n) ? four() : mini();
+    if (k === 'RSR' && (n <= 3 || n === 9 && /M1/.test(m))) return four();
+    if (k === 'RSR' && (n === 14 || /M1/.test(m))) return F(`RSR ${n} (기타 타입)`, .78, .78, .7, .71, .83, .99);
+    if (k === 'GSR') return F('GSR (기타 타입, 횡방향은 인장 쪽 값)', .93, .84, .9, .78, 1.28, 1.28);
+    if (k === 'HR') return F('HR (기타 타입)', 1, 1, 1, 1, .5, .5);
+    return F('4방향 등하중으로 가정', 1, 1, 1, 1, 1, 1, false, { guess: true });
+  }
+  // 등가하중: 레이디얼 상당 하중 (N)
+  function eq(R, T, f, st) {
+    const a = st ? f.sta : f.dyn, t = Math.abs(T), q = t / a.T;
+    return Math.max(q, R < 0 ? (-R + f.YL * t) / a.L : f.sep ? R : R + f.Y * t);
+  }
   function init(X, I, O, Z) {
     const lm = I.lm_ld1[0], bs = I.bs_life[0];
-    Object.assign(I, { dy_h: [lm, 57, 'A1-57'], dy_v: [lm, 58, 'A1-58'], dy_m: [lm, 64, 'A1-64'], dy_b: [bs, 452, 'B15-46'], dy_bm: [bs, 455, 'B15-49'] });
+    Object.assign(I, { dy_h: [lm, 57, 'A1-57'], dy_v: [lm, 58, 'A1-58'], dy_m: [lm, 64, 'A1-64'], dy_t: [lm, 60, 'A1-60'], dy_b: [bs, 452, 'B15-46'], dy_bm: [bs, 455, 'B15-49'] });
     const lmF = () => [
       { id: 'V', label: '최고 속도 V (mm/s) · 가감속용', def: '', opt: true, show: S2 },
       { id: 'ta', label: '가속 시간 t1 (초)', def: '', opt: true, show: S2 },
@@ -68,7 +95,7 @@ window.DYN = (() => {
 
   function lmLoads(id, e) {
     if (e.lmode != 2 || !e._ld) return;
-    const st = id === 'lm_static', ld = e._ld, fac = st ? ld.fac.sta : ld.fac.dyn, { X, Y, sep } = ld.fac;
+    const st = id === 'lm_static', ld = e._ld, q4 = (R, T) => eq(R, T, ld.fac, st);
     const wantA = has(e.V) || has(e.ta), F = has(e.Rkg) ? e.Rkg * G : 0;
     let h = e.hF, y = e.yF; const miss = [];
     if (wantA) {
@@ -79,7 +106,6 @@ window.DYN = (() => {
     const useA = wantA && !miss.length;
     e._miss = miss; if (!useA && !F) return;
     if (F && (e.rdir != 1 && !ok(e.rh) || !ok(e.rl))) e._rm = true;
-    const eq = (R, T) => { const r = R >= 0 ? R : -R / fac.L, q = Math.abs(T) / fac.T; return sep ? Math.max(r, q) : X * r + Y * q; };
     const sg = [-1, 1, 1, -1], mo = useA ? motion(e) : null, l0 = e.l0, l1 = e.l1;
     const grav = k => useA && e.pose == 1 ? { R: sg.map(s => s * e.Wm * k * h / (2 * l0)), T: sg.map(s => -s * e.Wm * k * y / (2 * l0)) } : null;
     const at = a => { // a: 진행방향 가속도(+왕로)
@@ -91,10 +117,10 @@ window.DYN = (() => {
     const cut = f => e.rdir == 0 ? { R: sg.map(s => s * f * rh / (2 * l0)), T: sg.map(s => -s * f * rl / (2 * l0)) }
       : e.rdir == 1 ? { R: sg.map(s => f / 4 - s * f * rl / (2 * l0)), T: [0, 0, 0, 0] }
         : { R: [1, 1, -1, -1].map(s => s * f * rh / (2 * l1)), T: sg.map(s => -f / 4 + s * f * rl / (2 * l0)) };
-    const ph = [], add = (n, a, s) => { const b = at(a); ph.push({ n, s, b, q: b.R.map((r, i) => eq(r, b.T[i])) }); };
+    const ph = [], add = (n, a, s) => { const b = at(a); ph.push({ n, s, b, q: b.R.map((r, i) => q4(r, b.T[i])) }); };
     const flat = () => {
-      const b = at(0); let q = b.R.map((r, i) => eq(r, b.T[i]));
-      if (F) q = q.map((v, i) => Math.max(...[F, -F].map(f => { const c = cut(f); return eq(b.R[i] + c.R[i], b.T[i] + c.T[i]); })));
+      const b = at(0); let q = b.R.map((r, i) => q4(r, b.T[i]));
+      if (F) q = q.map((v, i) => Math.max(...[F, -F].map(f => { const c = cut(f); return q4(b.R[i] + c.R[i], b.T[i] + c.T[i]); })));
       return { n: F ? '등속(가공 반력 포함)' : '등속', s: mo ? 2 * mo.s2 : 1, b, q };
     };
     if (useA) {
@@ -154,6 +180,14 @@ window.DYN = (() => {
   function finish(id, e, o) {
     const ac = e._ac;
     if (isLm(id)) {
+      if (e._ld) {
+        const f = e._ld.fac, st = id === 'lm_static', a = st ? f.sta : f.dyn, i = e._ld.mx, R = e._ld.bl.R[i], T = e._ld.bl.T[i], z = st ? '0' : '', q = o.st[1];
+        if (a.L !== 1 || a.T !== 1) {
+          q.f = (R < 0 ? `PE = (PL + ${f.YL} × PT) × C${z}/C${z}L` : f.sep ? `PE = PR 과 PT × C${z}/C${z}T 중 큰 값` : `PE = PR + ${f.Y} × PT`) + `   (이 형식은 C${z}L = ${a.L}C${z}, C${z}T = ${a.T}C${z} — 표7·8)`;
+          q.s = `${R < 0 ? 'PL' : 'PR'} = ${nf(Math.abs(R))} N${R < 0 ? ' (역레이디얼)' : ''},  PT = ${nf(Math.abs(T))} N`; q.ref = 'dy_t';
+        }
+        if (f.guess) o.ver += red('이 형식은 방향별 정격하중 자료가 없어 모든 방향 같은 것으로 계산했습니다. 옆이나 위로 힘을 받으면 삼익THK에 확인하세요');
+      }
       const less = id === 'lm_life' ? '실제 수명은 더 짧을 수 있습니다' : '실제 안전계수는 더 낮을 수 있습니다';
       if (ac) {
         o.st[1].h = o.st[1].h.replace('등가하중', '등가하중 (정지·등속 시)'); o.st[1].r = o.st[1].r.replace(/^PC?/, 'P');
@@ -171,5 +205,5 @@ window.DYN = (() => {
     }
     return o;
   }
-  return { init, loads, finish };
+  return { init, loads, finish, fac, eq };
 })();
