@@ -98,4 +98,14 @@
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   setTimeout(check, 4000);
+  /* 3. 업무 현황판에서 #q=형번 으로 열면 바로 검색 ------------------- */
+  (function () {
+    var m = /[#&]q=([^&]+)/.exec(location.hash); if (!m) return; var v = ''; try { v = decodeURIComponent(m[1]).slice(0, 60); } catch (e) { return; }
+    history.replaceState(null, '', location.pathname + location.search);
+    var n = 0, t = setInterval(function () {
+      if (++n > 2400) return clearInterval(t);
+      if ($('#gate') || !window.THK_SPECS || !$('#t-search') || !$('#q')) return; clearInterval(t);
+      $('#t-search').click(); setTimeout(function () { var q = $('#q'); q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); window.scrollTo({ top: 0 }); }, 120);
+    }, 250);
+  })();
 })();
