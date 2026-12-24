@@ -22,7 +22,7 @@
     if (loading) return loading;
     loading = new Promise((ok, no) => {
       const s = document.createElement('script');
-      s.src = 'bsdata.js';
+      s.src = 'bsdata.js?v=66f2146a';
       s.onload = () => { DATA = window.BS_XREF; prep(); ok(DATA); };
       s.onerror = () => no(new Error('bsdata.js'));
       document.head.appendChild(s);
